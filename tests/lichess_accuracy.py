@@ -4,6 +4,9 @@ import chess.engine
 import chess.pgn
 
 from chess_accuracy import ACPLCalculator, LichessAccuracyCalculator, evaluate_game
+import os
+
+STOCKFISH_PATH = os.environ["STOCKFISH_PATH"]
 
 with open(Path(__file__).parent / "test.pgn") as file:
     game = chess.pgn.read_game(file)

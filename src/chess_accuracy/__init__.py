@@ -31,26 +31,53 @@ _DEFAULT_LIMIT = Limit(depth=15)
 
 @dataclass(frozen=True)
 class AccuracyResult:
-    """One value per player, `None` if that player made no moves."""
+    """One value per player, `None` if that player made no moves.
+
+    Attributes:
+        white (float | None): White's value.
+        black (float | None): Black's value.
+    """
 
     white: float | None
     black: float | None
 
 
 def _centipawns(score: PovScore) -> int:
-    """Centipawns from White's POV, clamped."""
+    """Converts a score to clamped centipawns from White's POV.
+
+    Args:
+        score (PovScore): A centipawn or mate score from either side's POV.
+
+    Returns:
+        int: Centipawns between -1000 and 1000. Mates count as the limit.
+    """
     # a huge mate score makes every mate hit the ceiling
     cp = score.white().score(mate_score=100 * _CP_CEILING)
     return max(-_CP_CEILING, min(cp, _CP_CEILING))
 
 
 def win_percent(score: PovScore) -> float:
-    """White's winning chance in percent, using Lichess's formula (https://lichess.org/page/accuracy)."""
+    """White's winning chance in percent, using Lichess's formula (https://lichess.org/page/accuracy).
+
+    Args:
+        score (PovScore): A centipawn or mate score from either side's POV.
+
+    Returns:
+        float: White's winning chance, between 0 and 100.
+    """
     return 100 / (1 + math.exp(-0.00368208 * _centipawns(score)))
 
 
 def move_accuracy(before: float, after: float) -> float:
-    """Lichess accuracy of one move in percent, given the mover's win percent before and after it."""
+    """Lichess accuracy of one move in percent, given the mover's win percent before and after it.
+
+    Args:
+        before (float): The mover's win percent before the move.
+        after (float): The mover's win percent after the move.
+
+    Returns:
+        float: Accuracy between 0 and 100. It is 100 if the win percent did not drop.
+    """
     if after >= before:
         return 100.0
     raw = (
@@ -83,6 +110,14 @@ def evaluate_game(
     engine_game = object()  # tells the engine that these positions are one game
 
     def evaluate(board: chess.Board) -> PovScore:
+        """Scores one position, without the engine if the game is over.
+
+        Args:
+            board (chess.Board): The position.
+
+        Returns:
+            PovScore: The score of the position.
+        """
         # not every engine can analyse a finished game
         if board.is_game_over():
             return PovScore(Mate(0) if board.is_checkmate() else Cp(0), board.turn)
@@ -97,7 +132,18 @@ def evaluate_game(
 
 
 def _movers(game: chess.pgn.Game, scores: Sequence[PovScore]) -> list[chess.Color]:
-    """The player of every move, after checking that there is one score per position."""
+    """The player of every move, after checking that there is one score per position.
+
+    Args:
+        game (chess.pgn.Game): The game.
+        scores (Sequence[PovScore]): One score per position, starting position included.
+
+    Returns:
+        list[chess.Color]: The color that played each mainline move, in order.
+
+    Raises:
+        ValueError: If the number of scores is not the number of moves plus one.
+    """
     move_count = sum(1 for _ in game.mainline_moves())
     if len(scores) != move_count + 1:
         raise ValueError(f"Expected {move_count + 1} scores, got {len(scores)}")
@@ -106,9 +152,18 @@ def _movers(game: chess.pgn.Game, scores: Sequence[PovScore]) -> list[chess.Colo
 
 
 class AccuracyCalculatorInterface(ABC):
+    """Base class for per-player game metrics."""
+
     @abstractmethod
     def calculate(self, game: chess.pgn.Game) -> AccuracyResult:
-        """Calculates the metric for both players of a game."""
+        """Calculates the metric for both players of a game.
+
+        Args:
+            game (chess.pgn.Game): The game.
+
+        Returns:
+            AccuracyResult: The value of each player.
+        """
 
     def calculate_pgn(self, pgn: TextIO) -> list[AccuracyResult]:
         """Calculates the metric for every game in a PGN file.
@@ -132,21 +187,57 @@ class ACPLCalculator(AccuracyCalculatorInterface):
     """Average centipawn loss. Lower is better."""
 
     def __init__(self, engine: SimpleEngine, limit: Limit = _DEFAULT_LIMIT) -> None:
+        """Stores the engine and search limit used by `calculate`.
+
+        Args:
+            engine (SimpleEngine): A running engine. It is not closed.
+            limit (Limit, optional): Search limit per position. Defaults to depth 15.
+        """
         self.engine = engine
         self.limit = limit
 
     def calculate(self, game: chess.pgn.Game) -> AccuracyResult:
+        """Analyses a game with the engine and calculates the metric.
+
+        Args:
+            game (chess.pgn.Game): The game.
+
+        Returns:
+            AccuracyResult: The value of each player.
+
+        Raises:
+            ValueError: If python-chess found errors while parsing the game.
+        """
         return self.from_scores(game, evaluate_game(self.engine, game, self.limit))
 
     @staticmethod
     def from_scores(game: chess.pgn.Game, scores: Sequence[PovScore]) -> AccuracyResult:
-        """Calculates the metric from the output of `evaluate_game`, without an engine."""
+        """Calculates the metric from the output of `evaluate_game`, without an engine.
+
+        Args:
+            game (chess.pgn.Game): The game.
+            scores (Sequence[PovScore]): One score per position, starting position included.
+
+        Returns:
+            AccuracyResult: The value of each player.
+
+        Raises:
+            ValueError: If the number of scores is not the number of moves plus one.
+        """
         losses: dict[chess.Color, list[int]] = {chess.WHITE: [], chess.BLACK: []}
         for color, before, after in zip(_movers(game, scores), scores, scores[1:]):
             change = _centipawns(before) - _centipawns(after)
             losses[color].append(max(0, change if color == chess.WHITE else -change))
 
         def average(values: list[int]) -> float | None:
+            """Averages one player's losses.
+
+            Args:
+                values (list[int]): Centipawn loss of each move.
+
+            Returns:
+                float | None: The mean, or `None` if there are no moves.
+            """
             return statistics.fmean(values) if values else None
 
         return AccuracyResult(
@@ -158,15 +249,43 @@ class LichessAccuracyCalculator(AccuracyCalculatorInterface):
     """Lichess game accuracy in percent. Higher is better."""
 
     def __init__(self, engine: SimpleEngine, limit: Limit = _DEFAULT_LIMIT) -> None:
+        """Stores the engine and search limit used by `calculate`.
+
+        Args:
+            engine (SimpleEngine): A running engine. It is not closed.
+            limit (Limit, optional): Search limit per position. Defaults to depth 15.
+        """
         self.engine = engine
         self.limit = limit
 
     def calculate(self, game: chess.pgn.Game) -> AccuracyResult:
+        """Analyses a game with the engine and calculates the metric.
+
+        Args:
+            game (chess.pgn.Game): The game.
+
+        Returns:
+            AccuracyResult: The value of each player.
+
+        Raises:
+            ValueError: If python-chess found errors while parsing the game.
+        """
         return self.from_scores(game, evaluate_game(self.engine, game, self.limit))
 
     @staticmethod
     def from_scores(game: chess.pgn.Game, scores: Sequence[PovScore]) -> AccuracyResult:
-        """Calculates the metric from the output of `evaluate_game`, without an engine."""
+        """Calculates the metric from the output of `evaluate_game`, without an engine.
+
+        Args:
+            game (chess.pgn.Game): The game.
+            scores (Sequence[PovScore]): One score per position, starting position included.
+
+        Returns:
+            AccuracyResult: The value of each player.
+
+        Raises:
+            ValueError: If the number of scores is not the number of moves plus one.
+        """
         _movers(game, scores)
         win_percents = [win_percent(score) for score in scores]
         if game.board().fen() == chess.STARTING_FEN:
@@ -178,7 +297,15 @@ class LichessAccuracyCalculator(AccuracyCalculatorInterface):
 def _game_accuracy(
     win_percents: Sequence[float], start_color: chess.Color
 ) -> AccuracyResult:
-    """Aggregates ordered position win percents (White's POV) using Lichess's formula."""
+    """Aggregates ordered position win percents (White's POV) using Lichess's formula.
+
+    Args:
+        win_percents (Sequence[float]): One win percent per position, in game order.
+        start_color (chess.Color): The player of the first move.
+
+    Returns:
+        AccuracyResult: The game accuracy of each player.
+    """
     win_percents = list(win_percents)
     move_count = len(win_percents) - 1
     if move_count < 1:
@@ -206,7 +333,14 @@ def _game_accuracy(
         moves[color].append((move_accuracy(before, after), weight))
 
     def combine(values: list[tuple[float, float]]) -> float | None:
-        """The mean of the weighted mean and the harmonic mean."""
+        """The mean of the weighted mean and the harmonic mean.
+
+        Args:
+            values (list[tuple[float, float]]): An (accuracy, weight) pair per move.
+
+        Returns:
+            float | None: The combined accuracy, or `None` if there are no moves.
+        """
         if not values:
             return None
         weighted_mean = sum(accuracy * weight for accuracy, weight in values) / sum(

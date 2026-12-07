@@ -1,0 +1,18 @@
+[Event "rated blitz game"]
+[Site "https://lichess.org/8V1cxOu6"]
+[Date "2026.07.29"]
+[Round "-"]
+[White "ducbadatchem"]
+[Black "thakurprasad"]
+[Result "1-0"]
+[GameId "8V1cxOu6"]
+[UTCDate "2026.07.29"]
+[UTCTime "17:24:07"]
+[Variant "Standard"]
+[TimeControl "180+0"]
+[ECO "C53"]
+[Opening "Italian Game: Classical Variation, La Bourdonnais Variation"]
+[Termination "Normal"]
+[Annotator "lichess.org"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 d6 5. d4 exd4 6. cxd4 Bb6 { C53 Italian Game: Classical Variation, La Bourdonnais Variation } 7. O-O Be6 8. Bxe6 fxe6 9. d5 Ne5 10. Nxe5 dxe5 11. dxe6 Qxd1 12. Rxd1 Nf6 13. Nc3 O-O 14. Bg5 Bd4 15. Rab1 Rfe8 16. Bxf6 gxf6 17. Nd5 Bb6 18. Nxf6+ Kg7 19. Nxe8+ Rxe8 20. Rd7+ Kf6 21. Rxh7 Rxe6 22. Rh6+ Kf7 23. Rxe6 Kxe6 24. Kf1 c5 25. f3 a5 26. b3 Bc7 27. Rd1 b5 28. Ke2 c4 29. bxc4 bxc4 30. Ke3 Bd6 31. Rc1 Bc5+ 32. Ke2 Bd4 33. Rxc4 Kf6 34. Ra4 Kg5 35. Rxa5 Kf4 36. a4 Bb6 37. Ra8 Bd4 38. a5 Kg5 39. a6 Kh4 40. a7 Kg5 41. Rg8+ Kf4 42. a8=Q Ba1 43. Qf8# { White wins by checkmate. } 1-0
